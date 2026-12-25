@@ -1,0 +1,250 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080d1b">
+  <title>VEXA AI</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- AGE SELECTION -->
+  <section class="welcome-screen" id="welcomeScreen">
+    <div class="welcome-card">
+      <div class="welcome-logo-wrap">
+        <img src="assets/vexa.png" alt="VEXA AI" class="welcome-logo">
+      </div>
+
+      <p class="eyebrow">YOUR PERSONAL AI COMPANION</p>
+      <h1>Welcome to <span>VEXA AI</span></h1>
+      <p id="welcomeSubtitle">A smarter way to learn, explore and solve problems.</p>
+
+      <label for="welcomeLanguage">Choose your language</label>
+      <select id="welcomeLanguage" class="language-select">
+        <option value="en">English</option>
+        <option value="hi">हिन्दी</option>
+        <option value="hinglish">Hinglish</option>
+        <option value="bn">বাংলা</option>
+        <option value="ta">தமிழ்</option>
+        <option value="te">తెలుగు</option>
+        <option value="mr">मराठी</option>
+        <option value="gu">ગુજરાતી</option>
+        <option value="kn">ಕನ್ನಡ</option>
+        <option value="ml">മലയാളം</option>
+        <option value="pa">ਪੰਜਾਬੀ</option>
+      </select>
+
+      <h2 id="ageTitle">Choose your experience</h2>
+      <div class="age-options">
+        <button class="age-card" data-mode="children">
+          <img src="assets/children.png" alt="Children">
+          <span>Children</span>
+        </button>
+        <button class="age-card" data-mode="adult">
+          <img src="assets/adults.png" alt="Adults">
+          <span>Adults</span>
+        </button>
+        <button class="age-card" data-mode="senior">
+          <img src="assets/seniors.png" alt="Senior citizens">
+          <span>Senior Citizens</span>
+        </button>
+      </div>
+      <p class="small-note">Select an age group to continue.</p>
+    </div>
+  </section>
+
+  <!-- MAIN APPLICATION -->
+  <div class="app hidden" id="app">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <img src="assets/vexa.png" alt="VEXA">
+        <span>VEXA <b>AI</b></span>
+      </div>
+
+      <button class="new-chat" id="newChatBtn">＋ New Chat</button>
+
+      <p class="side-heading">WORKSPACE</p>
+
+      <button class="side-link active" data-view="chat">
+        <span class="side-icon">◉</span><span>Chat</span>
+      </button>
+      <button class="side-link" data-view="history">
+        <span class="side-icon">◷</span><span>Chat History</span>
+      </button>
+      <button class="side-link" data-view="projects">
+        <span class="side-icon">▣</span><span>Projects</span>
+      </button>
+      <button class="side-link" data-view="library">
+        <span class="side-icon">▤</span><span>Library</span>
+      </button>
+      <button class="side-link" data-view="tools">
+        <span class="side-icon">✦</span><span>Explore Tools</span>
+      </button>
+
+      <p class="side-heading personal-heading">PERSONAL</p>
+
+      <button class="side-link" data-view="saved">
+        <span class="side-icon">☆</span><span>Saved</span>
+      </button>
+      <button class="side-link" data-view="settings">
+        <span class="side-icon">⚙</span><span>Settings</span>
+      </button>
+      <button class="side-link" data-view="profile">
+        <span class="side-icon">◎</span><span>Profile</span>
+      </button>
+
+      <div class="sidebar-bottom">
+        <div class="mode-pill">
+          <span class="status-dot"></span>
+          <span id="modeDisplay">Children Mode</span>
+        </div>
+        <button id="changeModeBtn">↻ <span>Change age mode</span></button>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+      <header class="topbar">
+        <button class="menu-toggle" id="menuToggle" aria-label="Open menu">☰</button>
+        <div class="top-title">VEXA <span>AI</span></div>
+
+        <div class="top-actions">
+          <select id="mainLanguage" class="top-language" aria-label="Select language">
+            <option value="en">English</option>
+            <option value="hi">हिन्दी</option>
+            <option value="hinglish">Hinglish</option>
+            <option value="bn">বাংলা</option>
+            <option value="ta">தமிழ்</option>
+            <option value="te">తెలుగు</option>
+            <option value="mr">मराठी</option>
+            <option value="gu">ગુજરાતી</option>
+            <option value="kn">ಕನ್ನಡ</option>
+            <option value="ml">മലയാളം</option>
+            <option value="pa">ਪੰਜਾਬੀ</option>
+          </select>
+          <button class="icon-btn" id="voiceBtn" title="Voice settings">🎙️</button>
+          <button class="icon-btn" id="themeBtn" title="Change theme">☀️</button>
+        </div>
+      </header>
+
+      <!-- CHAT VIEW -->
+      <div id="chatView" class="view-panel">
+        <section class="welcome-panel">
+          <div class="welcome-art" id="welcomeArt">
+            <div class="mascot-glow"></div>
+            <img src="assets/vexa.png" class="vexa-mascot" alt="VEXA AI robot">
+          </div>
+          <div class="welcome-text">
+            <p class="eyebrow" id="helloEyebrow">YOUR AI COMPANION</p>
+            <h1 id="greeting">Hello! I'm VEXA.</h1>
+            <p id="greetingText">How can I help you today?</p>
+          </div>
+        </section>
+
+        <section class="chat-section">
+          <div class="chat-heading">
+            <div>
+              <p class="eyebrow">CONVERSATION</p>
+              <h2 id="chatTitle">Chat with VEXA</h2>
+            </div>
+            <span class="demo-status">
+              <span class="status-dot"></span>
+              <span id="onlineLabel">AI Mode</span>
+            </span>
+          </div>
+
+          <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
+
+          <div class="chat-composer">
+            <div class="popup-menu hidden" id="attachmentMenu">
+              <button type="button" id="cameraOption"><span>📷</span> Camera</button>
+              <button type="button" id="photosOption"><span>🖼️</span> Photos</button>
+              <button type="button" id="filesOption"><span>📁</span> Files</button>
+              <div class="menu-divider"></div>
+              <button type="button" id="openFeatures"><span>✦</span> What can I help you with?</button>
+            </div>
+
+            <div class="popup-menu feature-menu hidden" id="featureMenu">
+              <div class="popup-title">Choose a feature</div>
+              <button type="button" data-feature="study">📚 Study Help</button>
+              <button type="button" data-feature="problem">🧩 Problem Solver</button>
+              <button type="button" data-feature="support">💙 Emotional Support</button>
+              <button type="button" data-feature="career">🎯 Career Guidance</button>
+              <button type="button" data-feature="life">🌱 Life Advice</button>
+            </div>
+
+            <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+            <input type="file" id="photosInput" accept="image/*" multiple hidden>
+            <input type="file" id="filesInput" multiple hidden>
+
+            <div id="selectedFiles" class="selected-files hidden"></div>
+
+            <form class="chat-form" id="chatForm">
+              <button type="button" class="plus-btn" id="plusBtn">＋</button>
+              <input type="text" id="userInput" placeholder="Type your message..." autocomplete="off">
+            <button
+  type="button"
+  class="voice-typing-btn"
+  id="voiceTypingBtn"
+  title="Start Voice Typing"
+  aria-label="Start voice typing">
+  🎙️
+</button>
+              <button type="submit" id="sendBtn">➤</button>
+            </form>
+            <p class="composer-note">VEXA can make mistakes. Check important information.</p>
+          </div>
+        </section>
+      </div>
+
+      <!-- OTHER WORKSPACE VIEWS -->
+      <section id="workspaceView" class="workspace-view hidden"></section>
+
+      <footer>© 2026 VEXA AI · Made with purpose</footer>
+    </main>
+  </div>
+
+  <!-- VOICE SETTINGS MODAL -->
+  <div class="modal hidden" id="voiceModal">
+    <div class="modal-card">
+      <button class="modal-close" id="closeVoiceModal">✕</button>
+      <p class="eyebrow">PERSONALIZATION</p>
+      <h2>Voice Settings</h2>
+      <p>Choose your preferred voice.</p>
+      <div class="voice-options">
+        <button data-voice="female" class="voice-choice">👩 Female</button>
+        <button data-voice="male" class="voice-choice">👨 Male</button>
+      </div>
+      <p class="small-note">Available voices depend on your device.</p>
+    </div>
+  </div>
+
+  <!-- DELETE CHAT CONFIRMATION -->
+<div id="deleteChatModal" class="delete-modal hidden">
+  <div class="delete-modal-box">
+    <h3>Delete Conversation?</h3>
+
+    <p>
+      Are you sure you want to delete this conversation?
+      This action cannot be undone.
+    </p>
+
+    <div class="delete-modal-actions">
+      <button id="cancelDeleteBtn" class="secondary-btn">
+        Cancel
+      </button>
+
+      <button id="confirmDeleteBtn" class="primary-btn delete-btn">
+        Delete
+      </button>
+    </div>
+  </div>
+</div>
+
+  <script src="script.js"></script>
+</body>
+</html>
