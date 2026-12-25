@@ -499,7 +499,7 @@ async function generateResponse(message, feature = "") {
       ? `The user selected ${feature} assistance. ${message}`
       : message;
 
-   const response = await fetch("http://localhost:3000/api/chat", {
+   const response = await fetch("https://vexa-ai-backend.onrender.com/api/chat", {
   method: "POST",
   headers: {
     "Content-Type": "application/json"
