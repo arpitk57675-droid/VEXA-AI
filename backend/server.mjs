@@ -2,6 +2,7 @@
 import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
+import rateLimit from "express-rate-limit";
 
 dotenv.config();
 
@@ -40,51 +41,21 @@ app.use(cors({
 
 app.use(express.json({ limit: "20kb" }));
 
-
 // ==================================
 // BASIC RATE LIMITER
 // ==================================
 
-const requestCounts = new Map();
-
-const WINDOW_MS = 60 * 1000;
-const MAX_REQUESTS = 15;
-
-app.use("/api/chat", (req, res, next) => {
-  const ip = req.ip || req.socket.remoteAddress;
-  const now = Date.now();
-
-  let record = requestCounts.get(ip);
-
-  if (!record || now - record.start > WINDOW_MS) {
-    record = {
-      start: now,
-      count: 0
-    };
+const chatLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    error: "Too many requests. Please try again after one minute."
   }
-
-  record.count++;
-  requestCounts.set(ip, record);
-
-  if (record.count > MAX_REQUESTS) {
-    return res.status(429).json({
-      error: "Too many requests. Please try again later."
-    });
-  }
-
-  next();
 });
 
-// Periodically remove expired rate-limit records
-setInterval(() => {
-  const now = Date.now();
-
-  for (const [ip, record] of requestCounts) {
-    if (now - record.start > WINDOW_MS) {
-      requestCounts.delete(ip);
-    }
-  }
-}, WINDOW_MS).unref();
+app.use("/api/chat", chatLimiter);
 
 // ==================================
 // VEXA AI IDENTITY
