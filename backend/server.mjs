@@ -98,6 +98,24 @@ PERSONALITY:
 `;
 
 // ==================================
+// HEALTH CHECK
+// ==================================
+
+app.get("/", (req, res) => {
+  res.json({
+    success: true,
+    message: "VEXA AI Backend is running!"
+  });
+});
+
+app.get("/health", (req, res) => {
+  res.json({
+    status: "OK",
+    service: "VEXA AI Backend"
+  });
+});
+
+// ==================================
 // CHAT API
 // ==================================
 
