@@ -1,6 +1,167 @@
 
 const $ = id => document.getElementById(id);
 
+/* SUPABASE CONNECTION */
+
+const SUPABASE_URL =
+  "https://havzwqxzydfmbwrncmfs.supabase.co";
+
+const SUPABASE_PUBLISHABLE_KEY =
+  "sb_publishable_f0MB1bEpecikSxZ1ebvq-g_9tfMQYjP";
+
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY
+);
+
+/* GET CURRENT USER */
+
+async function getCurrentUser() {
+  const { data, error } = await supabaseClient.auth.getUser();
+
+  if (error) {
+    console.error("User fetch error:", error.message);
+    return null;
+  }
+
+  return data.user;
+}
+
+
+/* AUTHENTICATION SYSTEM */
+
+let isSignUpMode = false;
+
+function showAuthMessage(message) {
+  $("authMessage").textContent = message;
+}
+
+$("authToggleBtn").addEventListener("click", () => {
+  isSignUpMode = !isSignUpMode;
+
+  $("authSubmitBtn").textContent = isSignUpMode
+    ? "Sign Up"
+    : "Sign In";
+
+  $("authToggleBtn").textContent = isSignUpMode
+    ? "Sign In"
+    : "Sign Up";
+
+  $("authToggleText").textContent = isSignUpMode
+    ? "Already have an account?"
+    : "Don't have an account?";
+
+  showAuthMessage("");
+});
+
+$("authForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const email = $("authEmail").value.trim();
+  const password = $("authPassword").value;
+
+  $("authSubmitBtn").disabled = true;
+  showAuthMessage("Please wait...");
+
+  try {
+    let result;
+
+    if (isSignUpMode) {
+      result = await supabaseClient.auth.signUp({
+        email,
+        password
+      });
+    } else {
+      result = await supabaseClient.auth.signInWithPassword({
+        email,
+        password
+      });
+    }
+
+    if (result.error) throw result.error;
+
+    if (isSignUpMode && !result.data.session) {
+      showAuthMessage("Check your email to confirm your account.");
+    } else {
+      showAuthMessage("Authentication successful!");
+    }
+
+  } catch (error) {
+    showAuthMessage(error.message);
+  } finally {
+    $("authSubmitBtn").disabled = false;
+  }
+});
+
+$("googleLoginBtn").addEventListener("click", async () => {
+  const { error } = await supabaseClient.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: window.location.origin + window.location.pathname
+    }
+  });
+
+  if (error) {
+    showAuthMessage(error.message);
+  }
+});
+
+
+
+/* AUTHENTICATION SESSION CONTROL */
+
+function showAgeSelection() {
+  $("authScreen").classList.add("hidden");
+  $("app").classList.add("hidden");
+  $("welcomeScreen").classList.remove("hidden");
+}
+
+function showLoginScreen() {
+  $("authScreen").classList.remove("hidden");
+  $("welcomeScreen").classList.add("hidden");
+  $("app").classList.add("hidden");
+}
+
+supabaseClient.auth.onAuthStateChange((event, session) => {
+  if (session) {
+    showAgeSelection();
+  } else {
+    showLoginScreen();
+  }
+});
+
+async function checkLoginSession() {
+  const { data, error } = await supabaseClient.auth.getSession();
+
+  if (error) {
+    showAuthMessage(error.message);
+    showLoginScreen();
+    return;
+  }
+
+  if (data.session) {
+    showAgeSelection();
+  } else {
+    showLoginScreen();
+  }
+}
+
+checkLoginSession();
+
+/* LOGOUT SYSTEM */
+
+const logoutBtn = $("logoutBtn");
+
+if (logoutBtn) {
+  logoutBtn.addEventListener("click", async () => {
+    const { error } = await supabaseClient.auth.signOut({
+      scope: "local"
+    });
+
+    if (error) alert(error.message);
+  });
+}
+
 /* SETTINGS & DATA */
 
 let currentMode = localStorage.getItem("vexaMode") || "children";
@@ -122,6 +283,113 @@ function getDemoReply(message, feature) {
 }
 
 
+/* =================================
+   VEXA CUSTOM DROPDOWN SYSTEM
+================================= */
+
+function initVexaDropdowns(root = document) {
+  const selects = root.querySelectorAll(
+    ".edit-profile-dialog select:not(.vexa-native-select)"
+  );
+
+  selects.forEach(select => {
+    if (select.dataset.customReady === "true") return;
+
+    select.dataset.customReady = "true";
+    select.classList.add("vexa-native-select");
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "vexa-dropdown";
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "vexa-dropdown-trigger";
+
+    const value = document.createElement("span");
+    value.className = "vexa-dropdown-value";
+
+    const arrow = document.createElement("span");
+    arrow.className = "vexa-dropdown-arrow";
+    arrow.textContent = "⌄";
+
+    trigger.append(value, arrow);
+
+    const menu = document.createElement("div");
+    menu.className = "vexa-dropdown-menu";
+
+    function updateValue() {
+      const selected = select.options[select.selectedIndex];
+      value.textContent = selected ? selected.textContent : "Select";
+      
+      menu.querySelectorAll(".vexa-dropdown-option").forEach(
+        (option, index) => {
+          option.classList.toggle(
+            "selected",
+            select.options[index] === select.options[select.selectedIndex]
+          );
+        }
+      );
+    }
+
+    Array.from(select.options).forEach(option => {
+      const item = document.createElement("button");
+
+      item.type = "button";
+      item.className = "vexa-dropdown-option";
+      item.textContent = option.textContent;
+
+      item.addEventListener("click", () => {
+        select.value = option.value;
+
+        select.dispatchEvent(
+          new Event("change", { bubbles: true })
+        );
+
+        updateValue();
+        wrapper.classList.remove("open");
+      });
+
+      menu.appendChild(item);
+    });
+
+    trigger.addEventListener("click", event => {
+      event.stopPropagation();
+
+      document.querySelectorAll(".vexa-dropdown.open").forEach(
+        dropdown => {
+          if (dropdown !== wrapper) {
+            dropdown.classList.remove("open");
+          }
+        }
+      );
+
+      wrapper.classList.toggle("open");
+    });
+
+    select.addEventListener("change", updateValue);
+
+    select.parentNode.insertBefore(wrapper, select);
+    wrapper.append(trigger, menu, select);
+
+    updateValue();
+  });
+}
+
+/* CLOSE DROPDOWNS ON OUTSIDE CLICK */
+
+document.addEventListener("click", event => {
+  if (!event.target.closest(".vexa-dropdown")) {
+    document.querySelectorAll(".vexa-dropdown.open").forEach(
+      dropdown => dropdown.classList.remove("open")
+    );
+  }
+});
+
+/* INITIAL DROPDOWNS */
+
+initVexaDropdowns();
+
+
 /* HELPER FUNCTIONS */
 
 function makeId() {
@@ -196,6 +464,7 @@ function startApp(mode) {
 
   $("welcomeScreen").classList.add("hidden");
   $("app").classList.remove("hidden");
+  initVexaDropdowns($("app"));
 
   updateGreeting();
   updateModeDisplay();
@@ -673,6 +942,103 @@ function emptyState(message) {
   `;
 }
 
+/* VEXA CUSTOM NEON DROPDOWNS */
+
+/* VEXA CUSTOM NEON DROPDOWNS */
+
+function setupVexaDropdowns(root) {
+  const selects = root.querySelectorAll(
+    ".edit-profile-dialog select"
+  );
+
+  selects.forEach(select => {
+    if (select.dataset.customReady === "true") return;
+
+    const parent = select.parentNode;
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "vexa-dropdown";
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "vexa-dropdown-trigger";
+
+    const valueText = document.createElement("span");
+    valueText.className = "vexa-dropdown-value";
+
+    const arrow = document.createElement("span");
+    arrow.className = "vexa-dropdown-arrow";
+    arrow.textContent = "⌄";
+
+    trigger.append(valueText, arrow);
+
+    const menu = document.createElement("div");
+    menu.className = "vexa-dropdown-menu";
+
+    function refreshDropdown() {
+      const selected = select.options[select.selectedIndex];
+
+      valueText.textContent = selected
+        ? selected.textContent
+        : "Select an option";
+
+      menu.querySelectorAll(".vexa-dropdown-option").forEach(option => {
+        const active = option.dataset.value === select.value;
+        option.classList.toggle("selected", active);
+      });
+    }
+
+    Array.from(select.options).forEach(option => {
+      const item = document.createElement("button");
+
+      item.type = "button";
+      item.className = "vexa-dropdown-option";
+      item.textContent = option.textContent;
+      item.dataset.value = option.value;
+
+      item.addEventListener("click", () => {
+        select.value = option.value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+
+        refreshDropdown();
+        wrapper.classList.remove("open");
+      });
+
+      menu.appendChild(item);
+    });
+
+    trigger.addEventListener("click", () => {
+      document.querySelectorAll(".vexa-dropdown.open").forEach(other => {
+        if (other !== wrapper) other.classList.remove("open");
+      });
+
+      wrapper.classList.toggle("open");
+    });
+
+    select.addEventListener("change", refreshDropdown);
+
+    parent.insertBefore(wrapper, select);
+
+    wrapper.append(trigger, menu, select);
+
+    select.dataset.customReady = "true";
+    select.classList.add("vexa-native-select");
+
+    refreshDropdown();
+  });
+
+  if (!document.documentElement.dataset.vexaDropdownListener) {
+    document.addEventListener("click", event => {
+      if (!event.target.closest(".vexa-dropdown")) {
+        document.querySelectorAll(".vexa-dropdown.open").forEach(dropdown => {
+          dropdown.classList.remove("open");
+        });
+      }
+    });
+
+    document.documentElement.dataset.vexaDropdownListener = "true";
+  }
+}
 
 /* WORKSPACE PAGES */
 
@@ -688,6 +1054,7 @@ function renderWorkspace(view) {
         "Find and continue your previous conversations."
       ) +
       `<div class="workspace-list" id="historyList"></div>`;
+      initVexaDropdowns(area);
 
     const list = $("historyList");
 
@@ -975,6 +1342,8 @@ item.append(title, actions);
 
       </div>`;
 
+      initVexaDropdowns(area);
+
     $("settingsLanguage").value = currentLanguage;
 
     $("settingsLanguage").addEventListener("change", e => {
@@ -994,45 +1363,915 @@ item.append(title, actions);
     });
   }
 
-
   /* PROFILE */
 
-  if (view === "profile") {
-    area.innerHTML =
-      pageHeader(
-        "Profile",
-        "Your VEXA experience at a glance."
-      ) +
-      `<div class="workspace-card">
+if (view === "profile") {
 
-        <img
-          src="assets/vexa.png"
-          class="profile-avatar"
-          alt="VEXA"
+  area.innerHTML =
+    pageHeader(
+      "My Profile",
+      "Manage your account and personalise your VEXA experience."
+    ) +
+
+    `<div class="profile-page">
+
+      <!-- PROFILE HERO -->
+
+      <div class="profile-hero">
+
+        <div class="profile-cover">
+          <span class="profile-cover-glow"></span>
+          <span class="profile-cover-text">VEXA AI</span>
+        </div>
+
+        <div class="profile-hero-content">
+
+          <div class="profile-avatar-wrap">
+            <img
+              src="assets/vexa.png"
+              class="profile-avatar"
+              id="profileAvatar"
+              alt="Profile avatar"
+            >
+            <span class="profile-online-dot"></span>
+          </div>
+
+          <div class="profile-heading">
+
+            <div class="profile-name-line">
+              <h2 id="profileName">Loading...</h2>
+              <span class="profile-verified hidden" id="profileVerified">
+                ✓ Verified
+              </span>
+            </div>
+
+            <p id="profileEmail">Loading account...</p>
+
+            <span class="profile-member-label">
+              <span>✦</span> VEXA Member
+            </span>
+
+          </div>
+
+          <button
+            type="button"
+            id="editProfileBtn"
+            class="edit-profile-btn"
+          >
+            ✎ Edit Profile
+          </button>
+
+        </div>
+      </div>
+
+
+      <!-- ACCOUNT OVERVIEW -->
+
+      <div class="profile-section-title">
+        <div>
+          <h3>Account Overview</h3>
+          <p>Your VEXA experience at a glance.</p>
+        </div>
+      </div>
+
+      <div class="profile-info-grid">
+
+        <div class="profile-info-card">
+          <span class="profile-info-icon">◉</span>
+          <span class="profile-info-label">Experience Mode</span>
+          <strong id="profileMode">-</strong>
+        </div>
+
+        <div class="profile-info-card">
+          <span class="profile-info-icon">🌐</span>
+          <span class="profile-info-label">Language</span>
+          <strong id="profileLanguage">-</strong>
+        </div>
+
+        <div class="profile-info-card">
+          <span class="profile-info-icon">◐</span>
+          <span class="profile-info-label">Appearance</span>
+          <strong id="profileTheme">-</strong>
+        </div>
+
+        <div class="profile-info-card">
+          <span class="profile-info-icon">✓</span>
+          <span class="profile-info-label">Account Status</span>
+          <strong class="profile-active" id="profileAccountStatus">
+            Loading...
+          </strong>
+        </div>
+
+      </div>
+
+
+      <!-- PERSONAL INFORMATION -->
+
+      <div class="profile-section-title">
+        <div>
+          <h3>Personal Information</h3>
+          <p>Your registered account details.</p>
+        </div>
+      </div>
+
+      <div class="profile-details-card">
+
+        <div class="profile-detail-row">
+          <div>
+            <span>Full Name</span>
+            <strong id="profileDetailName">Loading...</strong>
+          </div>
+          <span>👤</span>
+        </div>
+
+        <div class="profile-detail-row">
+          <div>
+            <span>Email Address</span>
+            <strong id="profileDetailEmail">Loading...</strong>
+          </div>
+          <span>✉</span>
+        </div>
+
+        <div class="profile-detail-row">
+          <div>
+            <span>Member Since</span>
+            <strong id="profileJoined">Loading...</strong>
+          </div>
+          <span>📅</span>
+        </div>
+
+      </div>
+
+
+      <!-- LOGOUT SECTION -->
+
+      <div class="profile-logout-section">
+
+        <div>
+          <h3>Log out of VEXA</h3>
+          <p>Sign out of your account on this device.</p>
+        </div>
+
+        <button
+          id="profileLogoutBtn"
+          class="profile-logout-btn"
+          type="button"
         >
+          ↪ Log Out
+        </button>
 
-        <h3>VEXA User</h3>
-        <p>Personal workspace profile</p>
+      </div>
 
-        <div class="setting-row">
-          <span>Experience mode</span>
-          <strong>${currentMode}</strong>
+
+      <!-- EDIT PROFILE MODAL -->
+
+      <div id="editProfileModal" class="edit-profile-modal hidden">
+
+        <div class="edit-profile-dialog">
+
+          <div class="edit-profile-header">
+            <div>
+              <span class="logout-eyebrow">PERSONALISE VEXA</span>
+              <h2>Edit Your Profile</h2>
+              <p>Make your VEXA experience unique.</p>
+            </div>
+
+            <button
+              type="button"
+              id="closeEditProfile"
+              class="edit-profile-close"
+            >×</button>
+          </div>
+
+
+          <form id="editProfileForm">
+
+            <h3>01. Basic Information</h3>
+
+            <div class="edit-profile-fields">
+
+              <div class="edit-field">
+                <label for="editProfileName">Full Name</label>
+                <input
+                  id="editProfileName"
+                  type="text"
+                  maxlength="60"
+                  placeholder="Your full name"
+                  required
+                >
+              </div>
+
+              <div class="edit-field">
+                <label for="editProfileUsername">Username</label>
+                <input
+                  id="editProfileUsername"
+                  type="text"
+                  maxlength="30"
+                  placeholder="Choose username"
+                >
+              </div>
+
+              <div class="edit-field edit-field-full">
+                <label for="editProfileBio">About Me</label>
+                <textarea
+                  id="editProfileBio"
+                  rows="3"
+                  maxlength="200"
+                  placeholder="Tell us about yourself"
+                ></textarea>
+              </div>
+
+              <div class="edit-field edit-field-full">
+                <label for="editProfileAvatar">Profile Photo URL</label>
+                <input
+                  id="editProfileAvatar"
+                  type="url"
+                  placeholder="https://example.com/photo.jpg"
+                >
+              </div>
+
+            </div>
+
+
+            <h3>02. Personal Details</h3>
+
+            <div class="edit-profile-fields">
+
+              <div class="edit-field">
+                <label for="editProfileCountry">Country</label>
+                <input
+                  id="editProfileCountry"
+                  type="text"
+                  placeholder="Your country"
+                >
+              </div>
+
+              <div class="edit-field">
+                <label for="editProfileOccupation">Occupation</label>
+                <select id="editProfileOccupation">
+                  <option value="student">Student</option>
+                  <option value="professional">Professional</option>
+                  <option value="business">Business</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+
+              <div class="edit-field edit-field-full">
+                <label for="editProfileInterests">Interests</label>
+                <input
+                  id="editProfileInterests"
+                  type="text"
+                  placeholder="Coding, Science, Art..."
+                >
+              </div>
+
+            </div>
+
+
+            <h3>03. VEXA Preferences</h3>
+
+            <div class="edit-profile-fields">
+
+              <div class="edit-field">
+                <label for="editProfileLanguage">Preferred Language</label>
+                <select id="editProfileLanguage">
+                  <option value="en">English</option>
+                  <option value="hi">Hindi</option>
+                  <option value="hinglish">Hinglish</option>
+                  <option value="bn">Bengali</option>
+                </select>
+              </div>
+
+              <div class="edit-field">
+                <label for="editProfileMode">Experience Mode</label>
+                <select id="editProfileMode">
+                  <option value="children">Children Mode</option>
+                  <option value="adult">Adult Mode</option>
+                  <option value="senior">Senior Mode</option>
+                </select>
+              </div>
+
+              <div class="edit-field">
+                <label for="editProfilePersonality">AI Personality</label>
+                <select id="editProfilePersonality">
+                  <option value="all-rounder">All-Rounder</option>
+                  <option value="friendly">Friendly</option>
+                  <option value="professional">Professional</option>
+                  <option value="creative">Creative</option>
+                </select>
+              </div>
+
+              <div class="edit-field">
+                <label for="editProfileVoice">Voice Preference</label>
+                <select id="editProfileVoice">
+                  <option value="female">Female Voice</option>
+                  <option value="male">Male Voice</option>
+                </select>
+              </div>
+
+              <div class="edit-field edit-field-full">
+                <label for="editProfileTheme">Appearance</label>
+                <select id="editProfileTheme">
+                  <option value="dark">Dark Theme</option>
+                  <option value="light">Light Theme</option>
+                </select>
+              </div>
+
+            </div>
+
+
+            <h3>04. Social Profile</h3>
+
+            <div class="edit-profile-fields">
+
+              <div class="edit-field">
+                <label for="editProfileInstagram">Instagram Username</label>
+                <input
+                  id="editProfileInstagram"
+                  type="text"
+                  placeholder="@username"
+                >
+              </div>
+
+              <div class="edit-field">
+                <label for="editProfileYoutube">YouTube Channel</label>
+                <input
+                  id="editProfileYoutube"
+                  type="text"
+                  placeholder="Channel name or URL"
+                >
+              </div>
+
+              <div class="edit-field edit-field-full">
+                <label for="editProfileWebsite">Website URL</label>
+                <input
+                  id="editProfileWebsite"
+                  type="url"
+                  placeholder="https://example.com"
+                >
+              </div>
+
+            </div>
+
+            <p
+              id="editProfileMessage"
+              class="edit-profile-message"
+            ></p>
+
+            <div class="edit-profile-actions">
+
+              <button
+                type="button"
+                id="cancelEditProfile"
+                class="logout-cancel-btn"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                id="saveProfileBtn"
+                class="logout-confirm-btn"
+              >
+                Save Changes →
+              </button>
+
+            </div>
+
+          </form>
         </div>
+      </div>
 
-        <div class="setting-row">
-          <span>Language</span>
-          <strong>${currentLanguage}</strong>
+
+      <!-- LOGOUT CONFIRMATION MODAL -->
+
+      <div id="vexaLogoutModal" class="vexa-logout-modal hidden">
+
+        <div class="vexa-logout-backdrop"></div>
+
+        <div class="vexa-logout-dialog">
+
+          <div class="logout-icon-wrap">
+            <span>↗</span>
+          </div>
+
+          <div class="logout-modal-heading">
+            <span class="logout-eyebrow">VEXA SECURITY</span>
+            <h2>Leaving so soon?</h2>
+            <p>
+              Are you sure you want to log out of your VEXA account?
+              You can always come back.
+            </p>
+          </div>
+
+          <div class="logout-modal-actions">
+
+            <button
+              type="button"
+              id="cancelVexaLogout"
+              class="logout-cancel-btn"
+            >
+              Stay Logged In
+            </button>
+
+            <button
+              type="button"
+              id="confirmVexaLogout"
+              class="logout-confirm-btn"
+            >
+              Yes, Log Out <span>→</span>
+            </button>
+
+          </div>
+
+          <div class="logout-security-note">
+            <span>✦</span> Your account remains secure.
+          </div>
+
         </div>
+      </div>
 
-        <div class="setting-row">
-          <span>Theme</span>
-          <strong>${currentTheme}</strong>
-        </div>
+    </div>`;
+setupVexaDropdowns(area);
 
-      </div>`;
+  /* PROFILE ELEMENTS */
+
+  const editModal = $("editProfileModal");
+  const editForm = $("editProfileForm");
+  const editMessage = $("editProfileMessage");
+  const saveButton = $("saveProfileBtn");
+
+  const fields = {
+    name: $("editProfileName"),
+    username: $("editProfileUsername"),
+    bio: $("editProfileBio"),
+    avatar: $("editProfileAvatar"),
+    country: $("editProfileCountry"),
+    occupation: $("editProfileOccupation"),
+    interests: $("editProfileInterests"),
+    language: $("editProfileLanguage"),
+    mode: $("editProfileMode"),
+    personality: $("editProfilePersonality"),
+    voice: $("editProfileVoice"),
+    theme: $("editProfileTheme"),
+    instagram: $("editProfileInstagram"),
+    youtube: $("editProfileYoutube"),
+    website: $("editProfileWebsite")
+  };
+
+  let profileSaving = false;
+
+
+  /* PROFILE DISPLAY HELPERS */
+
+  const modeNames = {
+    children: "Children Mode",
+    adult: "Adult Mode",
+    senior: "Senior Mode"
+  };
+
+  const languageNames = {
+    en: "English",
+    hi: "Hindi",
+    hinglish: "Hinglish",
+    bn: "Bengali"
+  };
+
+  function updateProfileOverview() {
+    $("profileMode").textContent =
+      modeNames[currentMode] || currentMode;
+
+    $("profileLanguage").textContent =
+      languageNames[currentLanguage] || currentLanguage;
+
+    $("profileTheme").textContent =
+      currentTheme === "dark" ? "Dark Mode" : "Light Mode";
   }
-}
 
+  function setProfileAvatar(url) {
+    const image = $("profileAvatar");
+
+    image.onerror = () => {
+      image.onerror = null;
+      image.src = "assets/vexa.png";
+    };
+
+    image.src = url || "assets/vexa.png";
+  }
+
+  function closeEditProfileModal() {
+    editModal.classList.add("hidden");
+  }
+
+
+  /* LOAD USER DETAILS */
+
+  async function loadProfileDetails() {
+
+    try {
+
+      const user = await getCurrentUser();
+
+      if (!user) {
+        $("profileName").textContent = "User";
+        $("profileEmail").textContent = "Unable to load account";
+        $("profileDetailName").textContent = "Not available";
+        $("profileDetailEmail").textContent = "Not available";
+        $("profileJoined").textContent = "Not available";
+        $("profileAccountStatus").textContent = "Unavailable";
+        return;
+      }
+
+      const metadata = user.user_metadata || {};
+
+      const name =
+        metadata.full_name ||
+        metadata.name ||
+        user.email?.split("@")[0] ||
+        "VEXA User";
+
+      $("profileName").textContent = name;
+      $("profileEmail").textContent = user.email || "Not available";
+
+      $("profileDetailName").textContent = name;
+      $("profileDetailEmail").textContent = user.email || "Not available";
+
+      const avatar =
+        metadata.avatar_url ||
+        metadata.picture ||
+        metadata.photo_url ||
+        "";
+
+      setProfileAvatar(avatar);
+
+      const isVerified = Boolean(
+        user.email_confirmed_at ||
+        user.confirmed_at
+      );
+
+      $("profileVerified").classList.toggle(
+        "hidden",
+        !isVerified
+      );
+
+      $("profileAccountStatus").textContent =
+        isVerified ? "Verified" : "Confirmation Pending";
+
+      $("profileJoined").textContent = user.created_at
+        ? new Date(user.created_at).toLocaleDateString(
+            undefined,
+            {
+              day: "numeric",
+              month: "long",
+              year: "numeric"
+            }
+          )
+        : "Not available";
+
+      updateProfileOverview();
+
+    } catch (error) {
+
+      console.error("Profile loading error:", error);
+
+      $("profileName").textContent = "Unable to load";
+      $("profileEmail").textContent = "Please try again.";
+      $("profileDetailName").textContent = "Not available";
+      $("profileDetailEmail").textContent = "Not available";
+      $("profileJoined").textContent = "Not available";
+      $("profileAccountStatus").textContent = "Unavailable";
+
+    }
+  }
+
+  loadProfileDetails();
+
+
+  /* OPEN EDIT PROFILE */
+
+  $("editProfileBtn").addEventListener("click", async () => {
+
+    editModal.classList.remove("hidden");
+    editMessage.textContent = "Loading profile...";
+
+    const user = await getCurrentUser();
+
+    if (!user) {
+      editMessage.textContent = "Please sign in again.";
+      return;
+    }
+
+    const metadata = user.user_metadata || {};
+
+    fields.name.value =
+      metadata.full_name ||
+      metadata.name ||
+      user.email?.split("@")[0] ||
+      "";
+
+    fields.username.value = metadata.username || "";
+    fields.bio.value = metadata.bio || "";
+    fields.avatar.value = metadata.avatar_url || "";
+    fields.country.value = metadata.country || "";
+    fields.occupation.value = metadata.occupation || "student";
+    fields.interests.value = metadata.interests || "";
+
+    fields.language.value =
+      translations[metadata.preferred_language]
+        ? metadata.preferred_language
+        : currentLanguage;
+
+    fields.mode.value =
+      ["children", "adult", "senior"].includes(metadata.experience_mode)
+        ? metadata.experience_mode
+        : currentMode;
+
+    fields.personality.value =
+      ["all-rounder", "friendly", "professional", "creative"].includes(
+        metadata.ai_personality
+      )
+        ? metadata.ai_personality
+        : "all-rounder";
+
+    fields.voice.value =
+      ["female", "male"].includes(metadata.voice_preference)
+        ? metadata.voice_preference
+        : currentVoice;
+
+    fields.theme.value =
+      ["dark", "light"].includes(metadata.theme_preference)
+        ? metadata.theme_preference
+        : currentTheme;
+
+    fields.instagram.value = metadata.instagram_username || "";
+    fields.youtube.value = metadata.youtube_channel || "";
+    fields.website.value = metadata.website_url || "";
+
+    editMessage.textContent = "";
+
+  });
+
+
+  /* CLOSE EDIT PROFILE */
+
+  $("closeEditProfile").addEventListener(
+    "click",
+    closeEditProfileModal
+  );
+
+  $("cancelEditProfile").addEventListener(
+    "click",
+    closeEditProfileModal
+  );
+
+  editModal.addEventListener("click", event => {
+    if (event.target === editModal) {
+      closeEditProfileModal();
+    }
+  });
+
+
+  /* URL VALIDATION */
+
+  function isValidProfileURL(value) {
+
+    if (!value) return true;
+
+    try {
+      const url = new URL(value);
+
+      return (
+        url.protocol === "https:" ||
+        url.protocol === "http:"
+      );
+
+    } catch {
+      return false;
+    }
+  }
+
+
+  /* SAVE PROFILE */
+
+  editForm.addEventListener("submit", async event => {
+
+    event.preventDefault();
+
+    if (profileSaving) return;
+
+    const name = fields.name.value.trim();
+    const avatarUrl = fields.avatar.value.trim();
+    const website = fields.website.value.trim();
+
+    if (!name) {
+      editMessage.textContent = "Please enter your full name.";
+      return;
+    }
+
+    if (
+      !isValidProfileURL(avatarUrl) ||
+      !isValidProfileURL(website)
+    ) {
+      editMessage.textContent =
+        "Please enter valid HTTP or HTTPS URLs.";
+      return;
+    }
+
+    const language = fields.language.value;
+    const mode = fields.mode.value;
+    const voice = fields.voice.value;
+    const theme = fields.theme.value;
+
+    if (!translations[language]) {
+      editMessage.textContent = "Please select a supported language.";
+      return;
+    }
+
+    if (!["children", "adult", "senior"].includes(mode)) {
+      editMessage.textContent = "Please select a valid experience mode.";
+      return;
+    }
+
+    if (!["female", "male"].includes(voice)) {
+      editMessage.textContent = "Please select a valid voice.";
+      return;
+    }
+
+    if (!["dark", "light"].includes(theme)) {
+      editMessage.textContent = "Please select a valid theme.";
+      return;
+    }
+
+    profileSaving = true;
+    saveButton.disabled = true;
+    saveButton.textContent = "Saving...";
+    editMessage.textContent = "";
+
+    try {
+
+      const user = await getCurrentUser();
+
+      if (!user) {
+        throw new Error("Please sign in again.");
+      }
+
+      const metadata = user.user_metadata || {};
+
+      const updatedMetadata = {
+        ...metadata,
+
+        full_name: name,
+        name: name,
+        username: fields.username.value.trim(),
+        bio: fields.bio.value.trim(),
+        avatar_url: avatarUrl,
+
+        country: fields.country.value.trim(),
+        occupation: fields.occupation.value,
+        interests: fields.interests.value.trim(),
+
+        preferred_language: language,
+        experience_mode: mode,
+        ai_personality: fields.personality.value,
+        voice_preference: voice,
+        theme_preference: theme,
+
+        instagram_username: fields.instagram.value.trim(),
+        youtube_channel: fields.youtube.value.trim(),
+        website_url: website
+      };
+
+      const { error } = await supabaseClient.auth.updateUser({
+        data: updatedMetadata
+      });
+
+      if (error) throw error;
+
+
+      /* UPDATE APP SETTINGS */
+
+      currentMode = mode;
+      currentLanguage = language;
+      currentVoice = voice;
+      currentTheme = theme;
+
+      localStorage.setItem("vexaMode", currentMode);
+      localStorage.setItem("vexaVoice", currentVoice);
+
+      setLanguage(currentLanguage);
+      applyTheme();
+      updateVoiceButtons();
+
+
+      /* UPDATE PROFILE DISPLAY */
+
+      $("profileName").textContent = name;
+      $("profileDetailName").textContent = name;
+
+      $("profileEmail").textContent = user.email || "";
+      $("profileDetailEmail").textContent = user.email || "";
+
+      setProfileAvatar(
+        avatarUrl ||
+        metadata.picture ||
+        metadata.photo_url ||
+        ""
+      );
+
+      updateProfileOverview();
+
+
+      /* SUCCESS */
+
+      editMessage.textContent = "✓ Profile updated successfully!";
+      saveButton.textContent = "Saved ✓";
+
+      setTimeout(() => {
+        closeEditProfileModal();
+        saveButton.textContent = "Save Changes →";
+      }, 1000);
+
+    } catch (error) {
+
+      console.error("Profile update error:", error);
+
+      editMessage.textContent =
+        error.message || "Unable to update profile.";
+
+      saveButton.textContent = "Try Again";
+
+    } finally {
+
+      profileSaving = false;
+      saveButton.disabled = false;
+
+    }
+
+  });
+
+
+  /* LOGOUT MODAL */
+
+  const logoutModal = $("vexaLogoutModal");
+  const confirmLogout = $("confirmVexaLogout");
+
+  $("profileLogoutBtn").addEventListener("click", () => {
+
+    logoutModal.classList.remove("hidden");
+
+    requestAnimationFrame(() => {
+      logoutModal.classList.add("show");
+    });
+
+  });
+
+  function closeVexaLogoutModal() {
+
+    logoutModal.classList.remove("show");
+
+    setTimeout(() => {
+      logoutModal.classList.add("hidden");
+    }, 250);
+
+  }
+
+  $("cancelVexaLogout").addEventListener(
+    "click",
+    closeVexaLogoutModal
+  );
+
+  logoutModal.addEventListener("click", event => {
+
+    if (
+      event.target === logoutModal ||
+      event.target.classList.contains("vexa-logout-backdrop")
+    ) {
+      closeVexaLogoutModal();
+    }
+
+  });
+
+  confirmLogout.addEventListener("click", async () => {
+
+    confirmLogout.disabled = true;
+    confirmLogout.innerHTML = "Logging out...";
+
+    const { error } = await supabaseClient.auth.signOut();
+
+    if (error) {
+
+      alert("Logout failed: " + error.message);
+
+      confirmLogout.disabled = false;
+      confirmLogout.innerHTML =
+        'Yes, Log Out <span>→</span>';
+
+    }
+
+  });
+
+}
+}
 
 /* PROJECT LIST */
 
