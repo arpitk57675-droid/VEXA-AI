@@ -36,6 +36,45 @@ function showAuthMessage(message) {
   $("authMessage").textContent = message;
 }
 
+
+/* GOOGLE OAUTH LOGIN */
+
+const googleLoginBtn = $("googleLoginBtn");
+
+if (googleLoginBtn) {
+  googleLoginBtn.addEventListener("click", async () => {
+    googleLoginBtn.disabled = true;
+    googleLoginBtn.textContent = "Connecting to Google...";
+    showAuthMessage("");
+
+    try {
+      // Keep the current app path so GitHub Pages returns to /VEXA-AI/.
+      const redirectTo = new URL(
+        window.location.pathname,
+        window.location.origin
+      ).href;
+
+      const { error } = await supabaseClient.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo,
+          queryParams: {
+            prompt: "select_account"
+          }
+        }
+      });
+
+      if (error) throw error;
+      // Supabase redirects the browser to Google. Do not navigate manually here.
+    } catch (error) {
+      console.error("Google OAuth error:", error);
+      showAuthMessage(error.message || "Google sign-in could not start. Please try again.");
+      googleLoginBtn.disabled = false;
+      googleLoginBtn.textContent = "Continue with Google";
+    }
+  });
+}
+
 $("authToggleBtn").addEventListener("click", () => {
   isSignUpMode = !isSignUpMode;
 
@@ -93,21 +132,6 @@ $("authForm").addEventListener("submit", async (event) => {
   }
 });
 
-$("googleLoginBtn").addEventListener("click", async () => {
-  const { error } = await supabaseClient.auth.signInWithOAuth({
-    provider: "google",
-    options: {
-      redirectTo: window.location.origin + window.location.pathname
-    }
-  });
-
-  if (error) {
-    showAuthMessage(error.message);
-  }
-});
-
-
-
 /* AUTHENTICATION SESSION CONTROL */
 
 function showAgeSelection() {
@@ -122,26 +146,30 @@ function showLoginScreen() {
   $("app").classList.add("hidden");
 }
 
+// Supabase restores the OAuth session after the browser returns from Google.
+// This listener handles both OAuth sign-in and later sign-out events.
 supabaseClient.auth.onAuthStateChange((event, session) => {
   if (session) {
     showAgeSelection();
-  } else {
+  } else if (event === "SIGNED_OUT" || event === "INITIAL_SESSION") {
     showLoginScreen();
   }
 });
 
 async function checkLoginSession() {
-  const { data, error } = await supabaseClient.auth.getSession();
+  try {
+    const { data, error } = await supabaseClient.auth.getSession();
 
-  if (error) {
-    showAuthMessage(error.message);
-    showLoginScreen();
-    return;
-  }
+    if (error) throw error;
 
-  if (data.session) {
-    showAgeSelection();
-  } else {
+    if (data.session) {
+      showAgeSelection();
+    } else {
+      showLoginScreen();
+    }
+  } catch (error) {
+    console.error("Session check error:", error);
+    showAuthMessage(error.message || "Unable to check your login session.");
     showLoginScreen();
   }
 }
@@ -768,15 +796,19 @@ async function generateResponse(message, feature = "") {
       ? `The user selected ${feature} assistance. ${message}`
       : message;
 
-   const response = await fetch("https://vexa-ai-backend.onrender.com/api/chat", {
-  method: "POST",
-  headers: {
-    "Content-Type": "application/json"
-  },
-  body: JSON.stringify({
-    message: prompt
-  })
-});
+    const API_BASE_URL =
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1"
+        ? "http://localhost:3000"
+        : "https://vexa-ai-8gyo.onrender.com";
+
+    const response = await fetch(`${API_BASE_URL}/api/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ message: prompt })
+    });
 
     const data = await response.json();
 
