@@ -662,6 +662,206 @@ function addMessage(type, message, extra = {}) {
 
 /* CHAT MESSAGE RENDERING */
 
+/*
+  Safe lightweight Markdown renderer:
+  - Supports headings, paragraphs, lists, bold, italic and inline code.
+  - Supports fenced code blocks with language labels and individual Copy buttons.
+  - Uses DOM text nodes rather than inserting AI output with innerHTML.
+*/
+
+function appendInlineMarkdown(parent, text) {
+  const pattern = /(`[^`\n]+`|\*\*[^*\n]+\*\*|__[^_\n]+__|\*[^*\n]+\*|_[^_\n]+_)/g;
+  let lastIndex = 0;
+  let match;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parent.appendChild(
+        document.createTextNode(text.slice(lastIndex, match.index))
+      );
+    }
+
+    const token = match[0];
+    let element;
+
+    if (token.startsWith("`")) {
+      element = document.createElement("code");
+      element.className = "vexa-inline-code";
+      element.textContent = token.slice(1, -1);
+    } else if (token.startsWith("**") || token.startsWith("__")) {
+      element = document.createElement("strong");
+      element.textContent = token.slice(2, -2);
+    } else {
+      element = document.createElement("em");
+      element.textContent = token.slice(1, -1);
+    }
+
+    parent.appendChild(element);
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    parent.appendChild(document.createTextNode(text.slice(lastIndex)));
+  }
+}
+
+function addCopyButton(button, textToCopy, idleLabel = "Copy code") {
+  button.type = "button";
+  button.className = "vexa-code-copy";
+  button.textContent = idleLabel;
+
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      button.textContent = "✓ Copied";
+      button.classList.add("copied");
+
+      window.setTimeout(() => {
+        button.textContent = idleLabel;
+        button.classList.remove("copied");
+      }, 1600);
+    } catch (error) {
+      console.error("Clipboard copy failed:", error);
+      button.textContent = "Copy unavailable";
+      window.setTimeout(() => {
+        button.textContent = idleLabel;
+      }, 1800);
+    }
+  });
+}
+
+function renderAssistantContent(container, source) {
+  const lines = String(source || "").replace(/\r\n?/g, "\n").split("\n");
+  let paragraphLines = [];
+  let listElement = null;
+  let previousHeading = "";
+
+  function flushParagraph() {
+    if (!paragraphLines.length) return;
+
+    const paragraph = document.createElement("p");
+    paragraph.className = "vexa-md-paragraph";
+    appendInlineMarkdown(paragraph, paragraphLines.join("\n"));
+    container.appendChild(paragraph);
+    paragraphLines = [];
+  }
+
+  function closeList() {
+    listElement = null;
+  }
+
+  function addTextLine(line) {
+    const heading = line.match(/^(#{1,3})\s+(.+)$/);
+    if (heading) {
+      flushParagraph();
+      closeList();
+
+      const level = Math.min(heading[1].length + 1, 4);
+      const element = document.createElement(`h${level}`);
+      element.className = "vexa-md-heading";
+      appendInlineMarkdown(element, heading[2]);
+      container.appendChild(element);
+      previousHeading = heading[2].trim();
+      return;
+    }
+
+    const unordered = line.match(/^\s*[-*+]\s+(.+)$/);
+    const ordered = line.match(/^\s*\d+[.)]\s+(.+)$/);
+
+    if (unordered || ordered) {
+      flushParagraph();
+      const tag = unordered ? "ul" : "ol";
+
+      if (!listElement || listElement.tagName.toLowerCase() !== tag) {
+        closeList();
+        listElement = document.createElement(tag);
+        listElement.className = "vexa-md-list";
+        container.appendChild(listElement);
+      }
+
+      const item = document.createElement("li");
+      appendInlineMarkdown(item, (unordered || ordered)[1]);
+      listElement.appendChild(item);
+      return;
+    }
+
+    closeList();
+
+    if (!line.trim()) {
+      flushParagraph();
+      return;
+    }
+
+    paragraphLines.push(line);
+  }
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const openingFence = lines[i].match(/^\s*```([\w.+-]*)\s*$/);
+
+    if (!openingFence) {
+      addTextLine(lines[i]);
+      continue;
+    }
+
+    flushParagraph();
+    closeList();
+
+    const codeLines = [];
+    i += 1;
+
+    while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) {
+      codeLines.push(lines[i]);
+      i += 1;
+    }
+
+    const codeText = codeLines.join("\n");
+    const language = openingFence[1] || "code";
+
+    const block = document.createElement("div");
+    block.className = "vexa-code-block";
+
+    const toolbar = document.createElement("div");
+    toolbar.className = "vexa-code-toolbar";
+
+    const label = document.createElement("span");
+    label.className = "vexa-code-language";
+    label.textContent = language.toUpperCase();
+
+    // If the assistant puts a filename in the heading immediately above
+    // a code fence, show it in the toolbar as well.
+    const fileMatch = previousHeading.match(
+      /(?:^|\s)([\w.-]+\.(?:html?|css|js|mjs|ts|tsx|jsx|json|py|java|cpp|c|md|txt|sql))\s*$/i
+    );
+
+    if (fileMatch) {
+      const filename = document.createElement("span");
+      filename.className = "vexa-code-filename";
+      filename.textContent = fileMatch[1];
+      toolbar.appendChild(filename);
+    }
+
+    toolbar.appendChild(label);
+
+    const copyButton = document.createElement("button");
+    addCopyButton(copyButton, codeText, "Copy code");
+    toolbar.appendChild(copyButton);
+
+    const pre = document.createElement("pre");
+    pre.className = "vexa-code-pre";
+
+    const code = document.createElement("code");
+    code.className = `language-${language}`;
+    code.textContent = codeText;
+
+    pre.appendChild(code);
+    block.append(toolbar, pre);
+    container.appendChild(block);
+    previousHeading = "";
+  }
+
+  flushParagraph();
+}
+
 function renderMessages() {
   const container = $("chatMessages");
 
@@ -673,28 +873,26 @@ function renderMessages() {
 
   chat.messages.forEach((message, index) => {
     const wrapper = document.createElement("div");
-
     wrapper.className = "message-wrapper";
 
     const bubble = document.createElement("div");
-
     bubble.className =
       "message " +
-      (message.type === "user"
-        ? "user-message"
-        : "bot-message");
+      (message.type === "user" ? "user-message" : "bot-message");
 
-    bubble.textContent = message.text;
+    if (message.type === "bot") {
+      renderAssistantContent(bubble, message.text);
+    } else {
+      bubble.textContent = message.text;
+    }
 
     wrapper.appendChild(bubble);
 
     if (message.type === "bot") {
       const actions = document.createElement("div");
-
       actions.className = "message-actions";
 
       const copyButton = document.createElement("button");
-
       copyButton.className = "message-action-btn";
       copyButton.textContent = "📋 Copy";
       copyButton.type = "button";
@@ -704,10 +902,11 @@ function renderMessages() {
           await navigator.clipboard.writeText(message.text);
           copyButton.textContent = "✓ Copied";
 
-          setTimeout(() => {
+          window.setTimeout(() => {
             copyButton.textContent = "📋 Copy";
           }, 1500);
-        } catch {
+        } catch (error) {
+          console.error("Message copy failed:", error);
           alert("Copy is not available in this browser.");
         }
       });
@@ -722,7 +921,6 @@ function renderMessages() {
         previousMessage.type === "user"
       ) {
         const regenerateButton = document.createElement("button");
-
         regenerateButton.className = "message-action-btn";
         regenerateButton.textContent = "↻ Regenerate";
         regenerateButton.type = "button";
@@ -785,10 +983,37 @@ function hideTyping() {
 async function generateResponse(message, feature = "") {
   if (isGenerating) return;
 
+  const requestChat = getActiveChat();
+
+  if (!requestChat) {
+    console.error("VEXA Error: No active chat found.");
+    return;
+  }
+
+  // Keep the chat ID fixed for this request so a reply cannot be
+  // accidentally added to another chat if the user switches chats.
+  const requestChatId = requestChat.id;
+
+  // The current user message is already saved in chat.messages.
+  // Send only earlier conversation messages as history; the backend
+  // appends the current prompt separately, preventing duplicate messages.
+  const history = requestChat.messages
+    .slice(0, -1)
+    .filter((item, index) =>
+      item &&
+      typeof item.text === "string" &&
+      item.text.trim() &&
+      (item.type === "user" || item.type === "bot") &&
+      !(index === 0 && item.type === "bot")
+    )
+    .slice(-10)
+    .map(item => ({
+      role: item.type === "bot" ? "assistant" : "user",
+      content: item.text.slice(0, 8000)
+    }));
+
   isGenerating = true;
-
-  lastResponseData = { message, feature };
-
+  lastResponseData = { message, feature, chatId: requestChatId };
   showTyping();
 
   try {
@@ -800,14 +1025,17 @@ async function generateResponse(message, feature = "") {
       window.location.hostname === "localhost" ||
       window.location.hostname === "127.0.0.1"
         ? "http://localhost:3000"
-        : "https://vexa-ai-backend.onrender.com";
+        : "https://vexa-ai-8gyo.onrender.com";
 
     const response = await fetch(`${API_BASE_URL}/api/chat`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ message: prompt })
+      body: JSON.stringify({
+        message: prompt,
+        history
+      })
     });
 
     const data = await response.json();
@@ -816,17 +1044,42 @@ async function generateResponse(message, feature = "") {
       throw new Error(data.error || "API request failed");
     }
 
-    addMessage("bot", data.reply);
+    if (typeof data.reply !== "string" || !data.reply.trim()) {
+      throw new Error("The AI server returned an empty response.");
+    }
+
+    // Add the answer to the chat that started this request, even if
+    // the user has navigated to a different chat while waiting.
+    const targetChat = chatSessions.find(chat => chat.id === requestChatId);
+
+    if (targetChat) {
+      targetChat.messages.push({
+        type: "bot",
+        text: data.reply.trim()
+      });
+      saveChats();
+
+      if (activeChatId === requestChatId) {
+        renderMessages();
+      }
+    }
 
   } catch (error) {
-  console.error("VEXA Error:", error);
+    console.error("VEXA Error:", error);
 
-  addMessage(
-    "bot",
-    "Sorry! VEXA is temporarily unavailable. Please try again."
-  );
-}
- finally {
+    const targetChat = chatSessions.find(chat => chat.id === requestChatId);
+    if (targetChat) {
+      targetChat.messages.push({
+        type: "bot",
+        text: "Sorry! VEXA is temporarily unavailable. Please try again."
+      });
+      saveChats();
+
+      if (activeChatId === requestChatId) {
+        renderMessages();
+      }
+    }
+  } finally {
     hideTyping();
     isGenerating = false;
   }
@@ -835,32 +1088,34 @@ async function generateResponse(message, feature = "") {
 /* REGENERATE RESPONSE */
 
 async function regenerateResponse() {
-  if (isGenerating || !lastResponseData) return;
+  if (isGenerating) return;
 
   const chat = getActiveChat();
   if (!chat) return;
 
-  const lastUserMessage = [...chat.messages]
-    .reverse()
-    .find(message => message.type === "user");
+  // Find the most recent user message in this chat.
+  const lastUserIndex = chat.messages
+    .map(message => message.type)
+    .lastIndexOf("user");
 
-  if (!lastUserMessage) return;
+  if (lastUserIndex === -1) return;
 
-  const previousBotMessage = chat.messages[
-    chat.messages.length - 1
-  ];
+  const lastUserMessage = chat.messages[lastUserIndex];
 
-  if (previousBotMessage?.type === "bot") {
-    chat.messages.pop();
-  }
+  // Reuse the feature only when it belongs to this same chat.
+  const feature =
+    lastResponseData && lastResponseData.chatId === chat.id
+      ? lastResponseData.feature
+      : "";
+
+  // Remove the previous assistant answer and anything after the
+  // latest user message, so the request is regenerated cleanly.
+  chat.messages = chat.messages.slice(0, lastUserIndex + 1);
 
   saveChats();
   renderMessages();
 
-  await generateResponse(
-    lastResponseData.message,
-    lastResponseData.feature
-  );
+  await generateResponse(lastUserMessage.text, feature);
 }
 
 
