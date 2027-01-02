@@ -1025,7 +1025,7 @@ async function generateResponse(message, feature = "") {
       window.location.hostname === "localhost" ||
       window.location.hostname === "127.0.0.1"
         ? "http://localhost:3000"
-        : "https://vexa-ai-8gyo.onrender.com";
+        : "https://vexa-ai-backend.onrender.com";
 
     const response = await fetch(`${API_BASE_URL}/api/chat`, {
       method: "POST",
